@@ -8,7 +8,7 @@ const Render = (() => {
   const load = n => new Promise((ok, no) => { const i = new Image(); i.onload = () => { img[n.split('.')[0]] = i; ok(); }; i.onerror = () => no(new Error(n)); i.src = 'assets/' + n; });
   let ready;
   const init = () => ready || (ready = Promise.all([
-    ...['bg.jpg', 'paper.jpg', 'logo.png', 'soup.png', 'meat.png', 'salad.png'].map(load),
+    ...['bg.jpg', 'paper.jpg', 'logo.webp', 'soup.png', 'meat.png', 'salad.png'].map(load),
     document.fonts.load('700 40px Arimo', 'Меню'), document.fonts.load('40px Chango', '123'),
     document.fonts.load('700 40px Source', 'Цена 1'),
   ]).catch(e => { ready = null; throw e; }));

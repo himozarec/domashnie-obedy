@@ -101,6 +101,7 @@ function openMenu() {
   if (!db.draft || db.draft.edited !== iso(today())) { db.draft = { edited: iso(today()), date: iso(plus(today(), 1)), soup: '', meat: '', salad: '' }; save(); }
   DISHES.forEach(d => { const t = $('#f-' + d.k); t.value = db.draft[d.k]; clearErr($('#b-' + d.k)); grow(t); });
   drawDate();
+  setTimeout(() => readyPrices().catch(() => { }), 300);
 }
 function drawDate() {
   const d = fromIso(db.draft.date), n = Math.round((d - today()) / 864e5);
@@ -131,6 +132,19 @@ const pricePics = () => [
   { name: 'Готовая продукция', ...Render.paper(db.lists.ready, db.footer, 330) },
 ];
 
+// Прайс-листы готовятся заранее и переделываются только после изменения цен.
+const toShot = async p => ({ name: p.name, fits: p.fits, blob: await new Promise(r => p.canvas.toBlob(r, 'image/jpeg', 0.94)) });
+let priceCache = { key: '', pics: null };
+function readyPrices() {
+  const key = JSON.stringify([db.lists, db.lunch, db.footer]);
+  if (priceCache.key !== key) {
+    const pics = Render.init().then(() => Promise.all(pricePics().map(toShot)));
+    priceCache = { key, pics };
+    pics.catch(() => { if (priceCache.pics === pics) priceCache = { key: '', pics: null }; });
+  }
+  return priceCache.pics;
+}
+
 $('#menuGo').onclick = () => {
   const m = {}; let bad = null;
   DISHES.forEach(d => { m[d.k] = cap1($('#f-' + d.k).value); if (!m[d.k]) { setErr($('#b-' + d.k), d.err); bad ||= d; } });
@@ -139,8 +153,8 @@ $('#menuGo').onclick = () => {
   save();
   const date = fromIso(db.draft.date), t1 = `Меню на ${short(date)}`, t2 = `(${DAYS[date.getDay()]})`;
   const caption = [t1, t2, ...DISHES.map(d => `${d.emoji} ${m[d.k]}`), ...bakeLines(), db.tail].join('\n');
-  finish('menu', 'menu-' + db.draft.date, caption, () => [
-    { name: 'Меню', ...Render.panel([{ t: t1 }, { t: t2 }, ...DISHES.map(d => ({ t: m[d.k], icon: d.k, gap: 0.14, one: m[d.k].length <= 20 }))], 62, 24) }, ...pricePics()]);
+  finish('menu', 'menu-' + db.draft.date, caption, async () => [await toShot(
+    { name: 'Меню', ...Render.panel([{ t: t1 }, { t: t2 }, ...DISHES.map(d => ({ t: m[d.k], icon: d.k, gap: 0.14, one: m[d.k].length <= 20 }))], 62, 24) }), ...await readyPrices()]);
 };
 
 /* ---------- Объявление ---------- */
@@ -152,8 +166,8 @@ $('#annClear').onclick = () => { const old = db.ann, t = $('#annText'); if (!old
 $('#annGo').onclick = () => {
   const text = db.ann.trim();
   if (!text) return setErr($('#annText').parentNode, 'Сначала напишите текст');
-  finish('ann', 'obyavlenie-' + iso(today()), `${text}\n\n${db.tail.split('\n').pop()}`, () => [
-    { name: 'Объявление', ...Render.panel(text.split('\n').map(t => ({ t: t.trim() })), 92, 22) }]);
+  finish('ann', 'obyavlenie-' + iso(today()), `${text}\n\n${db.tail.split('\n').pop()}`, async () => [await toShot(
+    { name: 'Объявление', ...Render.panel(text.split('\n').map(t => ({ t: t.trim() })), 92, 22) })]);
 };
 
 /* ---------- Цены ---------- */
@@ -197,28 +211,28 @@ function editRow(i) {
 }
 $('#rowAdd').onclick = () => editRow();
 $('#pricesGo').onclick = () => finish('prices', 'ceny-' + iso(today()),
-  [...bakeLines(), '', ...db.lists.frozen.map(priceLine), '', ...db.lists.ready.map(priceLine), '', db.footer, db.tail.split('\n').pop()].join('\n'), pricePics);
+  [...bakeLines(), '', ...db.lists.frozen.map(priceLine), '', ...db.lists.ready.map(priceLine), '', db.footer, db.tail.split('\n').pop()].join('\n'), readyPrices);
 
 /* ---------- Готовые картинки ---------- */
 let shots = [], base = '', onlyFirst = false, busy = false;
 const chosen = () => onlyFirst ? shots.slice(0, 1) : shots;
 async function finish(kind, name, caption, make) {
   if (busy) return; busy = true;
+  const btn = $('#' + screen + 'Go'), label = btn.textContent;
+  btn.textContent = 'Готовлю фото…'; btn.classList.add('wait');
   try {
+    await pause(30);                                  // чтобы надпись успела появиться
     await Render.init();
-    const pics = make();
+    const pics = await make();
     shots.forEach(s => URL.revokeObjectURL(s.url));
-    shots = await Promise.all(pics.map(async (p, i) => {
-      const blob = await new Promise(r => p.canvas.toBlob(r, 'image/jpeg', 0.94));
-      return { title: p.name, blob, url: URL.createObjectURL(blob), file: `${name}-${i + 1}.jpg`, uri: null };
-    }));
+    shots = pics.map((p, i) => ({ title: p.name, blob: p.blob, url: URL.createObjectURL(p.blob), file: `${name}-${i + 1}.jpg`, uri: null }));
     base = kind; onlyFirst = false; $('#cap').value = caption;
     $('#seg').hidden = kind !== 'menu';
     ['#sSave', '#sCopy', '#sInsta'].forEach(s => $(s).classList.remove('done', 'next')); mark();
     go('result'); drawShots();
     const long = pics.find(p => !p.fits); if (long) toast(`Слишком много текста: «${long.name}». Сделайте короче.`);
   } catch (e) { console.error(e); toast('Не получилось сделать картинку. Попробуйте ещё раз.'); }
-  finally { busy = false; }
+  finally { busy = false; btn.textContent = label; btn.classList.remove('wait'); }
 }
 function drawShots() {
   const c = chosen(), s = $('#strip');

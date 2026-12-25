@@ -55,6 +55,7 @@ textarea::placeholder{color:#8a8371;font-weight:600}
 .quick button{background:#eaf2e2;color:var(--greenD);border-radius:16px;min-height:58px;font-weight:800;font-size:20px}
 .link{color:var(--soft);text-decoration:underline;min-height:48px;padding:10px 4px 0;font-weight:700}
 .go{width:100%;min-height:72px;border-radius:24px;background:var(--orange);color:#2b1b00;font-size:26px;font-weight:900;box-shadow:0 5px 0 var(--orangeD)}
+.go.wait{background:#eadfc8;box-shadow:none;color:var(--soft)}
 .foot{padding:6px 0 10px}
 
 .tabs{display:grid;gap:8px;margin-bottom:12px}
